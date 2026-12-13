@@ -12,6 +12,9 @@ them, instead of the scaled, airy desktop markdown layout:
 - dash list markers, terminal indentation, no gaps between list items;
 - code at terminal density — fenced blocks and the file/diff cards run at 16–16.5px
   lines with small padding, instead of 20px line boxes and wide margins;
+- code never soft-wraps, even with **Wrap code blocks** on: long lines scroll
+  sideways like the terminal (the file/diff cards get their layout forced back
+  through their shadow root);
 - tables drawn as a plain full grid, like the terminal, instead of a raised
   card with rounded corners and a shaded body;
 - paragraphs and blocks separated by roughly one blank line.
@@ -44,7 +47,8 @@ colors and layout.
 
 ```
 src/
-├── gui.tsx                  ./gui-experimental entry, adds the Style
+├── gui.tsx                  ./gui-experimental entry, adds the Style and
+│                            un-wraps the file/diff card shadow roots
 └── console-contrast.css     The injected CSS
 ```
 
