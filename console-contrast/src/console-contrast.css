@@ -125,6 +125,22 @@
   margin: 1em 0;
 }
 
+/*
+ * Fenced code blocks: the desktop card uses 20px lines at 13px text, which
+ * reads as far more air than the terminal. Tighten the lines, the padding and
+ * the space around the block.
+ */
+[data-component=text-part] [data-component=markdown] .highlights {
+  font-size: 13px;
+  line-height: 1.25;
+  padding: 8px 10px;
+}
+
+[data-component=text-part] [data-component=markdown] [data-slot=markdown-code-content] {
+  margin-top: 8px;
+  margin-bottom: 14px;
+}
+
 /* Tables: the terminal draws a plain full grid, not a raised card. */
 [data-component=text-part] [data-component=markdown] [data-component=markdown-table] {
   background: none;

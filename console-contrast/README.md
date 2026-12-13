@@ -10,6 +10,8 @@ them, instead of the scaled, airy desktop markdown layout:
 - inline code as flat text — the chip background and padding are removed, path
   and highlighted snippets are forced to the single code green;
 - dash list markers, terminal indentation, no gaps between list items;
+- fenced code blocks at terminal density — 13px text on 1.25 lines with small
+  padding, instead of the desktop card's 20px line boxes and wide margins;
 - tables drawn as a plain full grid, like the terminal, instead of a raised
   card with rounded corners and a shaded body;
 - paragraphs and blocks separated by roughly one blank line.
