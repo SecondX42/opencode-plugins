@@ -141,6 +141,16 @@
   margin-bottom: 14px;
 }
 
+/*
+ * File and diff cards (the code viewer the assistant attaches to edits). It
+ * renders inside a `diffs-container` shadow root, so element rules cannot
+ * reach the lines; only the `--diffs-*` variables inherit through the
+ * boundary. The default is 20px lines at 13px text.
+ */
+diffs-container {
+  --diffs-line-height: 16px;
+}
+
 /* Tables: the terminal draws a plain full grid, not a raised card. */
 [data-component=text-part] [data-component=markdown] [data-component=markdown-table] {
   background: none;
