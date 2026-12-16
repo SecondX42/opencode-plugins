@@ -1,4 +1,5 @@
 import type { StargateConfig } from "../../config"
+import { discEllipse, insideDisc, throughMembrane } from "./occlusion"
 import type { StargateTextures } from "./textures"
 import { discToScreen, type MoteField, type Viewport } from "./types"
 
@@ -15,6 +16,7 @@ export function createMoteField(
   color: string,
   options: MoteOptions,
   capacity: number,
+  membrane: StargateConfig["film"],
 ): MoteField {
   const slots = Math.max(1, Math.floor(capacity))
   const positions = new Float32Array(slots * 3)
@@ -83,6 +85,8 @@ export function createMoteField(
     const diameter = Math.max(1, options.size * view.unit * 1.5)
     const radius = diameter / 2
     const liftPx = view.lift * view.unit
+    const ellipse = discEllipse(view, membrane)
+    const under = membrane.underOpacity
     let additive = false
 
     for (let index = 0; index < slots; index += 1) {
@@ -107,7 +111,11 @@ export function createMoteField(
         additive = true
       }
 
-      ctx.globalAlpha = alpha
+      // A spark that drifted under the membrane is only seen through it.
+      const dim = insideDisc(ellipse, x, y)
+        ? throughMembrane(positions[base + 1], under)
+        : 1
+      ctx.globalAlpha = alpha * dim
       ctx.drawImage(sprite, x - radius, y - radius, diameter, diameter)
     }
 

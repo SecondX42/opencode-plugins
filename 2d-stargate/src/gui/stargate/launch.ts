@@ -1,4 +1,5 @@
 import type { StargateConfig } from "../../config"
+import { discEllipse, insideDisc, paintThroughDisc, throughMembrane } from "./occlusion"
 import type { StargateTextures } from "./textures"
 import {
   discToScreen,
@@ -25,6 +26,7 @@ export function createLaunchBeam(
   moteOptions: StargateConfig["motes"],
   frame: FrameState,
   options: LaunchOptions,
+  membrane: StargateConfig["film"],
   scale: number,
   onStress?: (amount: number, x?: number, z?: number) => void,
   fog?: FogEvents,
@@ -142,17 +144,28 @@ export function createLaunchBeam(
       const core = textures.tint(textures.launch.core, options.coreColor)
       const glow = textures.tint(textures.glow, options.coreColor)
 
+      const under = membrane.underOpacity
+      const ellipse = discEllipse(view, membrane)
+
       ctx.save()
       ctx.globalCompositeOperation = "lighter"
 
-      ctx.globalAlpha = 0.55 * bodyFade
-      ctx.drawImage(shell, origin.x - shellWidth / 2, headY, shellWidth, lengthPx)
+      // The rising beam starts below the disc, so the part still behind the
+      // membrane is drawn at `film.underOpacity` and only lights up once it
+      // clears the portal plane.
+      paintThroughDisc(ctx, view, membrane, origin.y, headY + lengthPx > origin.y, (scale) => {
+        ctx.globalAlpha = 0.55 * bodyFade * scale
+        ctx.drawImage(shell, origin.x - shellWidth / 2, headY, shellWidth, lengthPx)
 
-      ctx.globalAlpha = 0.95 * bodyFade
-      ctx.drawImage(core, origin.x - coreWidth / 2, headY, coreWidth, lengthPx)
+        ctx.globalAlpha = 0.95 * bodyFade * scale
+        ctx.drawImage(core, origin.x - coreWidth / 2, headY, coreWidth, lengthPx)
+      })
 
       const headSize = Math.max(1, options.radius * 14 * view.unit)
-      ctx.globalAlpha = 0.95 * bodyFade
+      const headDim = insideDisc(ellipse, origin.x, headY)
+        ? throughMembrane(currentY, under)
+        : 1
+      ctx.globalAlpha = 0.95 * bodyFade * headDim
       ctx.drawImage(glow, origin.x - headSize / 2, headY - headSize / 2, headSize, headSize)
 
       ctx.restore()

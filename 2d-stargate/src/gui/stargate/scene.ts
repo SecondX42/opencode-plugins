@@ -51,8 +51,8 @@ export function createStargateScene(
   // Sparks: the blue beam leaves them while rising, the fire strike breaks
   // apart into them when it punches through.
   const motes = {
-    launch: createMoteField(textures, config.launch.color, config.motes, 320),
-    fire: createMoteField(textures, config.beam.impactColor, config.motes, 640),
+    launch: createMoteField(textures, config.launch.color, config.motes, 320, config.film),
+    fire: createMoteField(textures, config.beam.impactColor, config.motes, 640, config.film),
   }
 
   const newMainStrike = () =>

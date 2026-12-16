@@ -20,6 +20,7 @@ const config = normalizeConfig(rawConfig)
 for (const [key, section, field] of [
   ["fogOpacity", "fog", "opacity"],
   ["filmOpacity", "film", "opacity"],
+  ["underOpacity", "film", "underOpacity"],
   ["density", "fog", "density"],
   ["zoom", "camera", "zoom"],
   ["drift", "camera", "drift"],

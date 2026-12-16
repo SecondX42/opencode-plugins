@@ -618,6 +618,35 @@ export function StargateView(props: {
       const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false
       created.controls.driftEnabled = !reducedMotion
 
+      // Beams currently on the disc. If the event stream or the render loop is
+      // interrupted, missed end events would leave a fire beam grinding on the
+      // membrane forever, so every gap flushes the set through the normal
+      // break-through path instead of waiting for an end that never arrives.
+      const parentOf = new Map<string, string | undefined>()
+      const activeMain = new Set<string>()
+      const activeSub = new Set<string>()
+
+      const beginStrike = (id: string, sub: boolean) => {
+        const bucket = sub ? activeSub : activeMain
+        bucket.add(id)
+        if (sub) created.subagentStarted(id)
+        else created.sessionStarted(id)
+      }
+
+      const finishStrike = (id: string, sub: boolean) => {
+        const bucket = sub ? activeSub : activeMain
+        bucket.delete(id)
+        if (sub) created.subagentEnded(id)
+        else created.sessionEnded(id)
+      }
+
+      const finishAllStrikes = () => {
+        for (const id of activeSub) created.subagentEnded(id)
+        for (const id of activeMain) created.sessionEnded(id)
+        activeSub.clear()
+        activeMain.clear()
+      }
+
       const loop = (now: number) => {
         const delta = Math.min(0.05, (now - last) / 1000)
         last = now
@@ -642,9 +671,16 @@ export function StargateView(props: {
       cleanups.push(() => resizeObserver.disconnect())
 
       const intersectionObserver = new IntersectionObserver((entries) => {
-        onScreen = entries.some((entry) => entry.isIntersecting)
-        if (onScreen && !document.hidden) start()
-        else stop()
+        const nowOnScreen = entries.some((entry) => entry.isIntersecting)
+        const wasOnScreen = onScreen
+        onScreen = nowOnScreen
+        if (onScreen && !document.hidden) {
+          if (!wasOnScreen) resumeAt = Date.now() + 800
+          start()
+        } else {
+          stop()
+          finishAllStrikes()
+        }
       })
       intersectionObserver.observe(panel)
       cleanups.push(() => intersectionObserver.disconnect())
@@ -653,7 +689,10 @@ export function StargateView(props: {
         if (document.hidden) {
           // Drop the live stream while the window is hidden. Otherwise the
           // desktop event source keeps queueing steps and every queued start
-          // would fire at once when the window comes back.
+          // would fire at once when the window comes back. Any beam in flight
+          // ends now because its end event cannot arrive while the stream is
+          // down.
+          finishAllStrikes()
           stream?.abort()
           stop()
           return
@@ -671,8 +710,6 @@ export function StargateView(props: {
       // strikes the disc. When the step ends it breaks through. Every top-level
       // session gets its own full-size pair, so two chats streaming at the same
       // time leave two independent big beams; subagents get smaller pairs.
-      const parentOf = new Map<string, string | undefined>()
-
       const seedTree = async () => {
         try {
           const sessions = await ctx.client.session.list({})
@@ -732,24 +769,22 @@ export function StargateView(props: {
               const starts =
                 event.type === "session.step.started" ||
                 event.type === "session.execution.started"
+              const status = (
+                event as { data?: { status?: { type?: string } } }
+              ).data?.status
               const ends =
                 event.type === "session.step.ended" ||
                 event.type === "session.step.failed" ||
                 event.type === "session.execution.succeeded" ||
                 event.type === "session.execution.failed" ||
-                event.type === "session.execution.interrupted"
+                event.type === "session.execution.interrupted" ||
+                event.type === "session.idle" ||
+                (event.type === "session.status" && status?.type === "idle") ||
+                event.type === "session.deleted" ||
+                event.type === "session.archived"
               // The stream is unfiltered: ignore token and reasoning deltas
               // before they reach the per-session bookkeeping.
               if (!starts && !ends) continue
-
-              // A minimized window can stop the render loop while the event
-              // source keeps delivering. Discard events from that gap instead
-              // of replaying them as one burst when the window returns.
-              const eventCreated = (event as { created?: number }).created
-              if (typeof eventCreated === "number" && Date.now() - eventCreated > 2_500) continue
-              if (Date.now() < resumeAt) continue
-              if (!onScreen || document.hidden) continue
-              if (performance.now() - last > 750) continue
 
               const sessionID = "sessionID" in event.data ? event.data.sessionID : undefined
               if (!sessionID) continue
@@ -757,14 +792,27 @@ export function StargateView(props: {
               // A session with a parent is a subagent and uses the smaller
               // pair. Everything else is a top-level chat with its own big
               // pair, keyed by the session that actually emitted the event.
-              const parent = parentOf.get(sessionID)
-              if (parent) {
-                if (starts && edge(lastStart, sessionID, 1200)) created.subagentStarted(sessionID)
-                else if (ends && edge(lastEnd, sessionID)) created.subagentEnded(sessionID)
-              } else {
-                if (starts && edge(lastStart, sessionID, 1200)) created.sessionStarted(sessionID)
-                else if (ends && edge(lastEnd, sessionID)) created.sessionEnded(sessionID)
+              const isSub = Boolean(parentOf.get(sessionID))
+
+              if (ends) {
+                // An end is always safe to apply, even late or twice, and it
+                // is the only thing that lets a pressed beam break through.
+                // Timing guards here used to drop it, leaving the fire beam
+                // striking the disc long after the session had stopped.
+                if (edge(lastEnd, sessionID)) finishStrike(sessionID, isSub)
+                continue
               }
+
+              // A minimized window can stop the render loop while the event
+              // source keeps delivering. Discard replayed starts from that gap
+              // instead of firing them as one burst when the window returns.
+              const eventCreated = (event as { created?: number }).created
+              if (typeof eventCreated === "number" && Date.now() - eventCreated > 2_500) continue
+              if (Date.now() < resumeAt) continue
+              if (!onScreen || document.hidden) continue
+              if (performance.now() - last > 750) continue
+
+              if (edge(lastStart, sessionID, 1200)) beginStrike(sessionID, isSub)
             }
           } catch {
             // The stream can reject on reconnect; retry below.
@@ -772,6 +820,10 @@ export function StargateView(props: {
           } finally {
             if (idle !== undefined) clearTimeout(idle)
             if (stream === controller) stream = null
+            // The stream stopped for any reason (idle timeout, visibility,
+            // reconnect): no end events can arrive until it is back, so close
+            // whatever was still pressing instead of leaving it stuck.
+            if (!stopped) finishAllStrikes()
           }
 
           if (stopped) return
@@ -871,6 +923,7 @@ export function StargateView(props: {
                 <div class="csgm-col">
                   <Section title="Мембрана">
                     {num("film", "opacity", "Свечение", 0, 1, 0.01)}
+                    {num("film", "underOpacity", "Прозрачность снизу", 0, 1, 0.01)}
                     {num("film", "spread", "Размах", 0.5, 10, 0.1)}
                     {num("film", "tear", "Разрыв", 0.05, 3, 0.01)}
                     {num("film", "tearLife", "Заживление, с", 0.2, 6, 0.1)}

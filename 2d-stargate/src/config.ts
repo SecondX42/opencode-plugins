@@ -27,6 +27,11 @@ export type StargateConfig = {
     color: string
     /** Overall strength of the membrane. */
     opacity: number
+    /**
+     * How visible beams and sparks stay once they pass behind the membrane.
+     * 1 keeps them fully bright, lower values read as seen through the disc.
+     */
+    underOpacity: number
     /** Outer extent of the membrane in the portal; the energy fades out there. */
     spread: number
     /** Radius the membrane tears open at a break-through, world units. */
@@ -167,6 +172,7 @@ export const DEFAULT_CONFIG: StargateConfig = {
   film: {
     color: "#7fdcff",
     opacity: 0.36,
+    underOpacity: 0.34,
     spread: 4.6,
     tear: 0.55,
     tearLife: 1.2,
@@ -386,6 +392,12 @@ export function normalizeConfig(raw: unknown): StargateConfig {
     film: {
       color: color(film.color, DEFAULT_CONFIG.film.color),
       opacity: clamp(film.opacity, 0, 1, DEFAULT_CONFIG.film.opacity),
+      underOpacity: clamp(
+        film.underOpacity,
+        0,
+        1,
+        DEFAULT_CONFIG.film.underOpacity,
+      ),
       spread: clamp(film.spread, 0.5, 10, DEFAULT_CONFIG.film.spread),
       tear: clamp(film.tear, 0.05, 3, DEFAULT_CONFIG.film.tear),
       tearLife: clamp(film.tearLife, 0.2, 6, DEFAULT_CONFIG.film.tearLife),

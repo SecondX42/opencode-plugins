@@ -1,4 +1,5 @@
 import type { StargateConfig } from "../../config"
+import { discEllipse, insideDisc, paintThroughDisc, throughMembrane } from "./occlusion"
 import type { StargateTextures } from "./textures"
 import {
   discToScreen,
@@ -17,6 +18,13 @@ type Phase = "idle" | "charge" | "descend" | "press" | "pierce" | "fade"
 const MIN_PRESS = 0.3
 
 /**
+ * Upper bound on the grinding phase. The beam normally breaks through when the
+ * session ends; this is only a safety net so a lost end signal can never leave
+ * it striking the disc forever.
+ */
+const MAX_PRESS = 90
+
+/**
  * The fire answer beam. It gives no warning on the disc: it charges silently,
  * then a pillar slams down from above the frame, presses against the disc and
  * finally punches through. All geometry is painted each frame as two textured
@@ -28,6 +36,7 @@ export function createFireBeam(
   moteOptions: StargateConfig["motes"],
   frame: FrameState,
   options: BeamOptions,
+  membrane: StargateConfig["film"],
   scale: number,
   onImpact?: () => void,
   onStress?: (amount: number, x?: number, z?: number) => void,
@@ -216,7 +225,7 @@ export function createFireBeam(
           motes.emit(originX, 0.05, originZ, spores, moteOptions.speed * 0.3, 1)
         }
 
-        if (pierceRequested && time > MIN_PRESS) {
+        if (time > MIN_PRESS && (pierceRequested || time > MAX_PRESS)) {
           beginPierce()
           return
         }
@@ -282,17 +291,28 @@ export function createFireBeam(
       const glow = textures.tint(textures.glow, options.coreColor)
       const flare = impactOpacity > 0.002 ? textures.tint(textures.glow, options.impactColor) : null
 
+      const under = membrane.underOpacity
+      const ellipse = discEllipse(view, membrane)
+
       ctx.save()
       ctx.globalCompositeOperation = "lighter"
 
-      ctx.globalAlpha = 0.5 * bodyFade * bodyFlicker
-      ctx.drawImage(shell, origin.x - shellWidth / 2, top, shellWidth, lengthPx)
+      // The shaft is split at the disc plane: whatever has already sunk under
+      // the membrane is drawn again at `film.underOpacity`, so it reads as a
+      // beam behind the translucent disc instead of a bar painted over it.
+      paintThroughDisc(ctx, view, membrane, origin.y, headY > origin.y, (scale) => {
+        ctx.globalAlpha = 0.5 * bodyFade * bodyFlicker * scale
+        ctx.drawImage(shell, origin.x - shellWidth / 2, top, shellWidth, lengthPx)
 
-      ctx.globalAlpha = 0.95 * bodyFade * bodyFlicker
-      ctx.drawImage(core, origin.x - coreWidth / 2, top, coreWidth, lengthPx)
+        ctx.globalAlpha = 0.95 * bodyFade * bodyFlicker * scale
+        ctx.drawImage(core, origin.x - coreWidth / 2, top, coreWidth, lengthPx)
+      })
 
       const headSize = Math.max(1, options.radius * 14 * view.unit * (1 + flash * 0.5))
-      ctx.globalAlpha = 0.95 * bodyFade
+      const headDim = insideDisc(ellipse, origin.x, headY)
+        ? throughMembrane(currentY, under)
+        : 1
+      ctx.globalAlpha = 0.95 * bodyFade * headDim
       ctx.drawImage(glow, origin.x - headSize / 2, headY - headSize / 2, headSize, headSize)
 
       if (flare) {
