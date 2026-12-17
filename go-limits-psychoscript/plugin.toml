@@ -1,0 +1,6 @@
+id = "go-limits-psychoscript"
+name = "Go Limits (Psychoscript)"
+version = "0.2.0"
+contract = "1.21"
+description = "Compact OpenCode Go subscription limits widget in the desktop sidebar."
+entry = "init.js"

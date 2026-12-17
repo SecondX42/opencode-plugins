@@ -1,0 +1,6 @@
+{
+  "name": "go-limits-psychoscript",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Compact OpenCode Go subscription limits in the desktop sidebar (Psychoscript GUI plugin)"
+}
